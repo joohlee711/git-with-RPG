@@ -49,6 +49,11 @@
   #legend { font-size: 11px; display: flex; gap: 10px; flex-wrap: wrap; }
   #legend span::before { content: "■ "; }
 
+  #places { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  #places div { background: #3a3156; border-radius: 6px; padding: 5px 7px; font-size: 12px; min-width: 0; }
+  #places b { display: block; color: var(--gold); font-size: 12px; }
+  #places div.pop { animation: pop .35s; outline: 2px solid var(--gold); }
+  #sub { display: flex; flex-direction: column; gap: 14px; padding-left: 16px; border-left: 3px solid #4b4270; }
   #dialog { background: var(--window); border: 3px solid #fff; border-radius: 8px; box-shadow: 0 0 0 3px var(--ink);
     margin: 3px; padding: 12px 14px; min-height: 128px; display: flex; flex-direction: column; cursor: pointer; }
   #dialog.card { background: #5b3a1e; }
@@ -97,13 +102,22 @@
 
   <section id="start">
     <div id="screen0"></div>
-    <p>RPG 한 판 하면서 깃이 뭔지 감 잡기.<br>어떻게 배울래요?</p>
-    <button class="btn" data-mode="word"><b>📖 단어가 알고 싶어요</b><span>상황에 맞는 깃 단어를 고르기만 하면 돼요. AI한테 말로 시킬 수 있게 되는 게 목표예요.</span></button>
-    <button class="btn" data-mode="type"><b>⌨️ 따라 치며 배울래요</b><span>명령어를 직접 입력해요. 터미널이 궁금한 사람용.</span></button>
+    <p>RPG 한 판 하면서 깃이 뭔지 감 잡기.<br>어느 쪽에 가까워요?</p>
+    <button class="btn" data-scen="shop" data-mode="word"><b>🤖 AI가 다 해줘요</b><span>코드는 열어본 적 없어요. 만들고 배포하는 건 전부 AI한테 말로 시켜요.</span></button>
+    <button class="btn" id="hasLocal"><b>💻 내 컴퓨터에 코드 폴더가 있어요</b><span>에디터나 터미널을 열어본 적 있어요.</span></button>
+    <div id="sub" hidden>
+      <button class="btn" data-scen="hero" data-mode="word"><b>📖 단어가 알고 싶어요</b><span>상황에 맞는 깃 단어를 고르기만 하면 돼요.</span></button>
+      <button class="btn" data-scen="hero" data-mode="type"><b>⌨️ 따라 치며 배울래요</b><span>명령어를 직접 입력해요.</span></button>
+    </div>
   </section>
 
   <section id="game" hidden>
     <div id="screen"><canvas id="cv" width="160" height="90"></canvas><span id="device"></span></div>
+    <div id="places" hidden>
+      <div><b>🔨 공방</b><span id="pWork"></span></div>
+      <div><b>📦 창고</b><span id="pStore"></span></div>
+      <div><b>🏪 진열대</b><span id="pShelf"></span></div>
+    </div>
     <div id="hud"></div>
     <div id="legend">
       <span class="untracked">안 담김</span><span class="staged">담김</span><span class="clean">세이브됨</span>
@@ -124,7 +138,7 @@
         <button type="button" id="hint" class="mini">힌트</button>
       </form>
     </div>
-    <details>
+    <details id="detail">
       <summary>가방 · 세이브 자세히 보기</summary>
       <h2>🎒 가방</h2><ul id="bag"></ul>
       <h2>💾 세이브 목록 <span id="branch" class="fn"></span></h2><ul id="saves"></ul>
@@ -137,7 +151,7 @@
 const $ = id => document.getElementById(id);
 
 /* ================= 데이터 ================= */
-const WHO = { old: '노인', fairy: '요정 커미', me: '나', sys: '', boss: '녹의 마왕', card: '🏁 현실에서는' };
+const WHO = { old: '노인', fairy: '요정 커미', me: '나', sys: '', boss: '녹의 마왕', card: '🏁 현실에서는', f2: '새 요정' };
 const META = {
   sword: ['🗡️', '별빛 검'], stone: ['🪨', '돌멩이'], leaf: ['🍃', '풀잎'],
   shield: ['🛡️', '강철 방패'], potion: ['🧪', '회복 물약'], fireball: ['☄️', '스킬: 화염구'],
@@ -187,7 +201,7 @@ const CONFUSE = {
 };
 const POOL = [['init', 'status', 'add', 'commit', 'log', 'restore', '.gitignore'], ['remote', 'push', 'clone', 'pull'], ['branch', 'switch', 'merge']];
 
-let S, MODE, idx, misses, mode, stageNo, speaker;
+let S, SC, MODE, idx, misses, mode, stageNo, speaker;
 
 function fresh() {
   return { inited: false, items: {}, logs: { main: [] }, branch: 'main', form: { main: 'base' },
@@ -418,7 +432,7 @@ const STEPS = [
 
 /* ================= 도트 화면 ================= */
 const PAL = { k: '#1b1b2f', s: '#f4c9a0', h: '#7a4a2a', b: '#3b6fd8', w: '#ffffff', r: '#d8433b', y: '#f2c14e',
-  g: '#4fb06a', p: '#7b5cc4', o: '#c4622d', d: '#555a70', l: '#c9ccd8', c: '#7fd6f5', n: '#5a3a22', m: '#f29bb5' };
+  g: '#4fb06a', p: '#7b5cc4', o: '#c4622d', d: '#555a70', l: '#c9ccd8', c: '#7fd6f5', n: '#5a3a22', m: '#f29bb5', x: '#d8433b' };
 const SPR = {
   hero: ['....hhhh....', '...hhhhhh...', '..hhhhhhhh..', '..hssssssh..', '..skssssks..', '..ssssssss..', '...ssssss...',
     '..bbbbbbbb..', '.bbbbyybbbb.', '.sbbbyybbbs.', '.sbbbbbbbbs.', '..bbbbbbbb..', '..nnnnnnnn..', '..bbb..bbb..', '..bbb..bbb..', '..nnn..nnn..'],
@@ -430,6 +444,8 @@ const SPR = {
     'nn.oooooooooo.nn', 'n..oooooooooo..n', '...ooo....ooo...', '..kkkk....kkkk..'],
   mong: ['..ww..ww..', '.wwwwwwww.', 'wwwwwwwwww', 'wwkwwwwkww', 'wwwwmmwwww', 'wwwwwwwwww', '.wwwwwwww.', '..ww..ww..'],
   sword: ['...w...', '..wcw..', '..wcw..', '..wcw..', '..wcw..', '..wcw..', '..wcw..', '.yyyyy.', '...n...', '...n...', '...y...'],
+  potion: ['..nn..', '..ll..', '.lxxl.', 'lxxxxl', 'lxxxxl', 'lxxxxl', '.llll.'],
+  frog: ['.gg....gg.', 'gkwg..gwkg', 'gggggggggg', 'gggggggggg', 'gkkkkkkkkg', '.gggggggg.', 'gg.g..g.gg'],
   cloud: ['....wwww........', '..wwwwwwww.www..', '.wwwwwwwwwwwwww.', 'wwwwwwwwwwwwwwww', 'wwwwwwwwwwwwwwww', '.wwwwwwwwwwwwww.'],
 };
 let ctx, frame = 0;
@@ -481,8 +497,9 @@ function drawBg() {
   }
 }
 
-function draw() {
-  if (!ctx || !S) return;
+function draw() { if (ctx && S) SC.draw(); }
+
+function drawHero() {
   const hop = k => (speaker === k && frame ? -2 : 0);
   drawBg();
   if (S.remote) {
@@ -506,6 +523,195 @@ function draw() {
   if (S.inited) spr('fairy', 62, 18 + (frame ? 2 : 0) + hop('fairy'), 2);
 }
 
+/* ================= 시나리오 2: 포션 가게 (로컬 없는 사람용) ================= */
+const DEF2 = {
+  commit: '공방 장부에 "여기까지 했음"을 기록하는 주문이에요. 창고로는 안 가요.',
+  push: '공방의 기록을 창고로 보내는 주문이에요. main 선반이면 진열까지 돼요.',
+  log: '지금까지의 기록을 펴 보는 주문이에요.',
+  revert: '특정 기록을 취소해서 그 전 상태로 되돌리는 주문이에요.',
+  clone: '창고를 통째로 받아와 새 공방을 차리는 주문이에요.',
+  pull: '창고의 최신 내용을 공방으로 받아오는 주문이에요.',
+  '.gitignore': '창고에 보내지 않을 것을 적어두는 목록이에요.',
+  branch: '진열대와 이어지지 않은 새 선반을 만드는 주문이에요.',
+  PR: 'main 선반에 합쳐 달라는 요청서예요.',
+  merge: '다른 선반의 내용을 main 선반에 합치는 주문이에요.',
+};
+const TELL2 = {
+  commit: '커밋해줘. 푸시는 하지 말고.',
+  push: '커밋한 거 푸시해줘.',
+  log: '커밋 기록 보여줘.',
+  revert: '방금 푸시한 커밋 되돌려줘.',
+  clone: '이 저장소 클론해서 시작해줘.',
+  pull: '작업 시작 전에 최신 내용 풀 받아줘.',
+  '.gitignore': '.env는 깃에 안 올라가게 gitignore에 넣어줘.',
+  branch: '새 브랜치 만들어서 거기서 작업해줘. main은 건드리지 말고.',
+  PR: 'PR 올려줘. 머지는 내가 확인하고 할게.',
+  merge: '확인했어. main에 머지해줘.',
+};
+const CONFUSE2 = {
+  commit: ['push'], push: ['commit', 'pull'], log: ['revert'], revert: ['log'], clone: ['pull'], pull: ['clone', 'push'],
+  '.gitignore': ['revert'], branch: ['merge', 'PR'], PR: ['merge', 'push'], merge: ['PR', 'branch'],
+};
+const POOL2 = [['commit', 'push', 'log', 'revert'], ['clone', 'pull', '.gitignore'], ['branch', 'PR', 'merge']];
+const SHELF_T = { red: '빨간 포션', half: '만들다 만 포션', blue: '파란 포션' };
+
+function freshShop() {
+  return { tent: true, fairy: 'a', fairy2: false, work: null, workT: '비어 있음', pending: [],
+    log: ['가게 오픈', '빨간 포션 가격 인하'], br: null, brN: 0, pr: false,
+    shelf: 'red', label: false, stall: 'old', frog: false, flash: '' };
+}
+const shopLog = () => [...S.log].reverse().map(m => `💾 ${m}`).join('\n');
+const shopCommit = msg => () => { S.pending.push(msg); S.workT += ' · 기록됨'; S.flash = 'work'; };
+const shopPush = after => () => {
+  if (S.br) { S.brN += S.pending.length; S.flash = 'store'; }
+  else { S.log.push(...S.pending); S.flash = 'store shelf'; }
+  S.pending = []; S.workT = '창고와 같음';
+  if (after) after();
+};
+const Q = (w, q, run, extra) => cmd({ w, q, run: run || (() => {}), ...extra });
+
+const STEPS2 = [
+  /* ===== 1단계 ===== */
+  stage('1단계 · 진열대 사고'),
+  say('sys', '당신은 작은 포션 가게의 주인이다.\n포션을 만들 줄은 모른다. 대신 요정 장인에게 말로 주문하면 뭐든 만들어 준다.'),
+  say('me', '신상 파란 포션 만들어줘. 며칠 걸려도 괜찮아.'),
+  fx(() => { S.work = 'half'; S.workT = '신상 포션 (절반)'; }),
+  say('fairy', '네! …오늘은 절반까지 만들었어요.\n늘 하던 대로 커밋하고 푸시해 둘게요~'),
+  fx(() => { S.log.push('신상 포션 절반'); S.shelf = 'half'; S.workT = '창고와 같음'; S.flash = 'store shelf'; }),
+  say('sys', '다음 날 아침. 진열대에 부글거리는 보라색 액체가 올라가 있다.\n손님이 한 병 마셨다.'),
+  fx(() => { S.frog = true; }),
+  say('sys', '손님이 개구리가 되었다.'),
+  say('me', '왜 만들다 만 게 진열돼 있어?!'),
+  say('fairy', '그게… 이 세계엔 장소가 세 곳 있어요.\n제가 일하는 공방, 만든 걸 보관하는 창고, 손님이 보는 진열대예요.'),
+  say('fairy', '`commit` 은 공방 장부에 "여기까지 했음"을 기록하는 거예요. 물건은 공방에 그대로 있어요.\n`push` 는 그걸 창고로 보내는 거고요.\n그리고 이 가게는 창고에 물건이 들어오면 자동으로 진열돼요.'),
+  say('me', '그럼 push하는 순간 손님한테 보이는 거네.'),
+  Q('log', '일단 급한 불부터 꺼요. 어제까지는 진열대가 멀쩡했죠?\n지금까지의 기록을 펴 보는 주문은 `log` 예요.', null, { show: shopLog }),
+  Q('revert', '맨 위 "신상 포션 절반"이 문제의 기록이네요.\n그 기록을 취소해서 진열대를 그 전으로 되돌리는 주문은 `revert` 예요.',
+    () => { S.log.push('되돌림: 신상 포션 절반'); S.shelf = 'red'; S.frog = false; S.work = null; S.workT = '창고와 같음'; S.flash = 'store shelf'; }),
+  say('sys', '진열대가 빨간 포션으로 돌아왔다. 개구리 손님에게는 해독제를 드렸다.'),
+  say('fairy', '참고로 기록을 지운 게 아니에요. "그 기록을 취소함"이라는 기록을 하나 더 쌓은 거예요.\n그래서 창고 기록이 하나 늘었죠.'),
+  fx(() => { S.work = 'half'; S.workT = '신상 포션 (절반)'; S.flash = 'work'; }),
+  say('sys', '요정이 신상 포션을 다시 만들기 시작했다. 오늘도 절반까지.'),
+  Q('commit', '오늘 작업을 기록은 해두고 싶어요. 하지만 손님에게 보이면 안 돼요.\n어떤 주문을 시켜야 할까요?', shopCommit('신상 포션 절반'),
+    { wrong: { push: '`push` 하면 창고로 가고, 곧바로 진열돼요. 개구리가 또 나와요!' } }),
+  say('fairy', '공방 장부에만 적었어요. 창고도 진열대도 그대로죠?'),
+  fx(() => { S.work = 'blue'; S.workT = '신상 포션 (완성)'; S.flash = 'work'; }),
+  say('sys', '며칠 뒤, 신상 파란 포션이 완성됐다!'),
+  Q('commit', '완성본을 먼저 공방 장부에 기록하려면?', shopCommit('신상 파란 포션 완성'),
+    { tell: '완성됐으니 커밋해줘.' }),
+  Q('push', '이제 손님에게 내놓을 차례예요. 창고로 보내려면?', shopPush(() => { S.shelf = 'blue'; }), { tell: '이제 푸시해줘.' }),
+  say('sys', '파란 포션이 진열대에 올랐다. 손님들이 줄을 선다.'),
+  say('card', '1단계 끝!\n\n· push하면 곧 배포돼요. 손님에게 보여도 되는 상태일 때만 push하세요.\n· 덜 된 작업은 "커밋해줘. 푸시는 하지 말고."\n· 이미 올라간 게 망가졌으면 "방금 푸시한 커밋 되돌려줘."'),
+
+  /* ===== 2단계 ===== */
+  stage('2단계 · 요정은 기억을 나누지 않는다'),
+  fx(() => { S.tent = false; S.fairy = null; S.work = null; S.workT = '천막이 접혀 있음'; S.flash = 'work'; }),
+  say('sys', '다음 날. 공방 천막이 접혀 있고, 처음 보는 요정이 서 있다.'),
+  fx(() => { S.fairy = 'b'; }),
+  say('f2', '처음 뵙겠습니다! 오늘부터 일할 요정이에요.\n어제까지의 일은 하나도 몰라요.'),
+  say('me', '뭐? 파란 포션 레시피는? 가격표는?'),
+  Q('clone', '걱정 마세요. 창고에 있는 건 전부 알 수 있어요.\n창고의 물건과 기록을 통째로 받아와 새 공방을 차리는 주문은 `clone` 이에요.',
+    () => { S.tent = true; S.workT = '창고와 같음'; S.flash = 'work'; }, { who: 'f2' }),
+  Q('log', '공방이 생겼어요. 이제 어제까지 무슨 일이 있었는지 알고 싶어요.\n기록을 펴 보는 주문이 뭐였죠?', null,
+    { who: 'f2', show: shopLog, tell: '최근 커밋 기록 보고 어디까지 됐는지 요약해줘.' }),
+  say('f2', '"신상 파란 포션 완성", "되돌림: 신상 포션 절반"… 무슨 일이 있었는지 알겠어요.\n이 한 줄들이 요정끼리의 인수인계 노트예요. "수정함"이라고만 적혀 있으면 저도 알 길이 없어요.'),
+  say('sys', '그런데 어제 요정이 공방에서 그리던 새 라벨 시안은 어디에도 없다.\n창고로 보내지 않은 것은 천막과 함께 사라졌다.'),
+  say('f2', '요정은 서로 기억을 나누지 않아요.\n저희가 함께 아는 건 창고에 있는 것뿐이에요.'),
+  fx(() => { S.workT = '새 라벨 (완성)'; S.flash = 'work'; }),
+  say('sys', '새 요정이 라벨을 다시 그렸다. 오늘 일은 여기까지.'),
+  Q('commit', '오늘 한 일을 장부에 기록하려면?', shopCommit('새 라벨 디자인'),
+    { who: 'f2', tell: '뭘 왜 바꿨는지 알 수 있게 커밋 메시지 지어서 커밋해줘.' }),
+  Q('push', '내일은 또 다른 요정이 올지도 몰라요.\n천막이 접히기 전에 창고로 보내려면?', shopPush(() => { S.label = true; }),
+    { who: 'f2', tell: '오늘 작업한 거 커밋하고 푸시까지 해줘.' }),
+  fx(() => { S.fairy2 = true; }),
+  say('sys', '장사가 잘돼서 요정을 한 명 더 불렀다. 둘째 요정은 가격표 담당이다.'),
+  fx(() => { S.log.push('파란 포션 가격 조정'); S.workT = '둘째 공방: 옛 가격표'; S.flash = 'store shelf'; }),
+  say('sys', '첫째 요정이 가격을 고쳐서 창고로 보냈다.\n그런데 둘째 요정의 공방에는 아직 옛 가격표가 있다. 둘은 서로 말을 하지 않는다.'),
+  Q('pull', '둘째 요정이 옛 가격표 위에서 작업하려고 해요.\n일을 시작하기 전에 창고의 최신 내용을 받아오는 주문은 `pull` 이에요.',
+    () => { S.workT = '창고와 같음'; S.flash = 'work'; }, { who: 'f2' }),
+  say('f2', '만약 둘이 같은 줄을 서로 다르게 고쳤다면, 요정이 "어느 쪽을 살릴까요?" 하고 물어봐요.\n이걸 충돌(conflict)이라고 해요. 고르는 건 주인님 몫이에요.'),
+  say('f2', '하나 더. 창고는 남들도 들여다볼 수 있는 곳이에요.\n그런데 공방에 가게 금고 열쇠가 굴러다니고 있어요.'),
+  Q('.gitignore', '"이건 창고에 보내지 마" 하고 적어두는 목록이 있어요. 이름은 `.gitignore` 예요.\n금고 열쇠를 어디에 적어 둬야 할까요?',
+    () => { S.workT = '창고와 같음 · 열쇠는 무시'; S.flash = 'work'; }, { who: 'f2' }),
+  say('f2', '열쇠는 현실의 API 키나 `.env` 파일이에요.\n혹시 이미 창고에 올라갔다면 지워도 기록에 남아 있어요. 그땐 자물쇠를 바꿔야 해요. 키를 새로 발급받는 거예요.'),
+  say('card', '2단계 끝!\n\n· AI 세션이 바뀌면 AI는 이전 대화를 기억하지 못해요. 이어받는 건 창고(GitHub, GitLab)에 있는 코드와 커밋 기록뿐이에요.\n· 그래서 커밋 메시지가 인수인계 노트예요.\n· 채팅 AI와 코딩 AI를 같이 쓸 때도, 둘이 함께 아는 건 창고에 있는 것뿐이에요.'),
+
+  /* ===== 3단계 ===== */
+  stage('3단계 · 시착실'),
+  fx(() => { S.fairy2 = false; }),
+  say('me', '가게를 통째로 리뉴얼하고 싶어. 일주일은 걸리겠지?'),
+  say('f2', '문제가 있어요. 매일 창고로 보내면 공사 중인 가게가 그대로 진열돼요.\n그렇다고 안 보내면 다음 요정이 이어받을 수가 없고요.'),
+  Q('branch', '창고에는 선반을 여러 개 둘 수 있어요. 진열대와 이어진 건 `main` 선반 하나뿐이에요.\n진열되지 않는 새 선반을 만드는 주문은 `branch` 예요.',
+    () => { S.br = 'renewal'; S.brN = 0; S.flash = 'store'; }, { who: 'f2' }),
+  fx(() => { S.workT = '리뉴얼 1일차'; S.flash = 'work'; }),
+  say('sys', '요정이 리뉴얼 작업을 시작했다. 1일차가 끝났다.'),
+  Q('commit', '1일차 작업을 장부에 기록하려면?', shopCommit('리뉴얼 1일차'), { who: 'f2' }),
+  Q('push', '이번에는 창고의 renewal 선반으로 보내요. 어떤 주문이죠?', shopPush(),
+    { who: 'f2', tell: '지금 브랜치에 푸시해줘.' }),
+  say('f2', '창고에는 안전하게 들어갔는데, 진열대는 그대로죠?\n`main` 선반이 아니니까요.'),
+  fx(() => { S.brN = 5; S.workT = '창고와 같음'; S.flash = 'store'; }),
+  say('sys', '일주일 뒤, 리뉴얼이 끝났다.'),
+  say('f2', '선반마다 주인님만 볼 수 있는 미리보기 주소가 생겨요. 가게의 시착실 같은 거예요.\n현실에서는 프리뷰 배포라고 불러요.'),
+  say('me', '오, 미리 보니까 마음에 들어. 이대로 가자.'),
+  Q('PR', '`main` 선반에 합쳐 달라는 요청서를 쓸 차례예요.\n이 요청서를 `PR` 이라고 해요. GitLab에서는 MR이라고 불러요.',
+    () => { S.pr = true; S.flash = 'store'; }, { who: 'f2' }),
+  Q('merge', '요청서 내용을 확인했어요.\nrenewal 선반을 `main` 에 합치는 주문은 `merge` 예요.',
+    () => { for (let i = 1; i <= 5; i++) S.log.push(`리뉴얼 ${i}일차`); S.br = null; S.pr = false; S.stall = 'new'; S.flash = 'store shelf'; }, { who: 'f2' }),
+  say('sys', '새 단장한 가게가 문을 열었다. 손님들이 감탄한다.'),
+  say('f2', '같이 시험해 본 "황금 간판" 선반은 별로였죠? 그건 선반째 버리면 돼요.\n`main` 과 진열대에는 아무 영향이 없어요.'),
+  say('card', '3단계 끝!\n\n· 큰 수정은 브랜치에서 하세요. push해도 배포되지 않아요.\n· 프리뷰 배포로 확인하고, 마음에 들면 PR을 올려 머지하세요.\n· 마음에 안 들면 브랜치를 버리면 끝이에요. main은 멀쩡해요.'),
+  say('f2', '이제 요정에게 뭘 시켜야 할지 아시네요.\n튜토리얼은 여기까지예요. 번창하세요!'),
+];
+
+function drawShop() {
+  rect('#8fd3ff', 0, 0, 160, 60); rect('#fff7c2', 142, 6, 10, 10);
+  rect('#57a85a', 0, 52, 160, 8); rect('#6cc24a', 0, 60, 160, 30); rect('#e3c58a', 0, 76, 160, 8);
+  // 공방
+  if (S.tent) {
+    for (let j = 0; j < 16; j++) rect(j % 4 < 2 ? '#e8734a' : '#f6e7c1', 18 - j, 28 + j * 2, 2 + j * 2, 2);
+    rect('#5a2a22', 11, 44, 14, 16);
+    if (S.work) spr('potion', 12, 46, 2, { x: S.work === 'half' ? 'p' : S.work === 'blue' ? 'b' : 'r' });
+  } else { rect('#7a4a2a', 17, 44, 2, 16); rect('#e8734a', 4, 56, 30, 4); }
+  if (S.fairy) spr('fairy', 8, 5 + (frame ? 2 : 0), 2, S.fairy === 'b' ? { g: 'm' } : null);
+  if (S.fairy2) spr('fairy', 32, 12 + (frame ? 0 : 1), 1, { g: 'b' });
+  spr('hero', 38, 46 + (speaker === 'me' && frame ? -2 : 0), 2);
+  // 창고
+  rect('#b08a5a', 66, 30, 36, 30); rect('#7a4a2a', 64, 26, 40, 5); rect('#3a2a2a', 69, 35, 30, 22);
+  rect('#7a4a2a', 69, 45, 30, 1); rect('#7a4a2a', 69, 56, 30, 1);
+  for (let i = 0; i < Math.min(S.log.length, 7); i++) rect('#f2c14e', 70 + i * 4, 41, 3, 4);
+  if (S.br) for (let i = 0; i < Math.min(S.brN, 7); i++) rect('#5fd38d', 70 + i * 4, 52, 3, 4);
+  // 진열대
+  const [a, b] = S.stall === 'new' ? ['#3b6fd8', '#f2c14e'] : ['#d8433b', '#ffffff'];
+  rect('#7a4a2a', 111, 34, 2, 26); rect('#7a4a2a', 153, 34, 2, 26);
+  for (let i = 0; i < 12; i++) rect(i % 2 ? b : a, 109 + i * 4, 27, 4, 7);
+  rect(S.stall === 'new' ? '#f6e7c1' : '#c98b5b', 110, 52, 46, 9);
+  spr('potion', 127, 38, 2, { x: S.shelf === 'half' ? (frame ? 'p' : 'm') : S.shelf === 'blue' ? 'b' : 'r' });
+  if (S.label) rect('#f6e7c1', 130, 46, 6, 3);
+  if (S.frog) spr('frog', 124, 72, 2); else spr('hero', 124, 56, 2, { b: 'r', h: 'n', y: 'w' });
+  if (frame) {
+    ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = 1;
+    if (S.flash.includes('work')) ctx.strokeRect(1.5, 25.5, 34, 36);
+    if (S.flash.includes('store')) ctx.strokeRect(62.5, 23.5, 43, 38);
+    if (S.flash.includes('shelf')) ctx.strokeRect(107.5, 24.5, 50, 38);
+  }
+}
+
+let prevP = {};
+function renderShop() {
+  const n = S.log.length;
+  const now = {
+    pWork: S.workT + (S.pending.length ? ` (안 보낸 기록 ${S.pending.length})` : ''),
+    pStore: (S.br ? `main ${n} · ${S.br} ${S.brN}` : `기록 ${n}개`) + (S.pr ? ' · 요청서 1' : ''),
+    pShelf: SHELF_T[S.shelf] + (S.label ? ' · 새 라벨' : '') + (S.stall === 'new' ? ' · 새 단장' : ''),
+  };
+  for (const k in now) {
+    $(k).textContent = now[k];
+    $(k).parentNode.classList.toggle('pop', prevP[k] !== undefined && prevP[k] !== now[k]);
+  }
+  prevP = now;
+  draw();
+}
+
 /* ================= 엔진 ================= */
 const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const rich = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
@@ -522,7 +728,7 @@ function print(text, cls) {
 function scene(who, text, extra = '', name) {
   speaker = who;
   $('dialog').className = who === 'card' || who === 'ok' ? who : '';
-  $('who').textContent = name || WHO[who] || '';
+  $('who').textContent = name || (SC.who && SC.who[who]) || WHO[who] || '';
   $('text').innerHTML = rich(text);
   $('extra').innerHTML = extra;
   $('extra').hidden = !extra;
@@ -541,8 +747,10 @@ function setMode(m) {
   if (m === 'cmd') $('in').focus({ preventScroll: true });
 }
 
+function render() { SC.render(); }
+
 let prevSt = {};
-function render() {
+function renderHero() {
   $('device').textContent = `🎮 게임기 ${S.device}`;
   $('prompt').textContent = `${S.device}:${S.inited && !S.blank ? S.branch : '~'} $`;
   const items = visible(), l = S.blank ? [] : commits(), on = S.inited && !S.blank;
@@ -567,26 +775,26 @@ function render() {
 
 function options(st) {
   if (st.opts) return st.opts;
-  const pool = POOL.slice(0, stageNo).flat().filter(w => w !== st.w);
-  const picks = CONFUSE[st.w].filter(w => pool.includes(w));
+  const pool = SC.pool.slice(0, stageNo).flat().filter(w => w !== st.w);
+  const picks = SC.confuse[st.w].filter(w => pool.includes(w));
   const rest = pool.filter(w => !picks.includes(w)).sort(() => Math.random() - 0.5);
   return st.opts = [st.w, ...[...picks, ...rest].slice(0, 3)].sort(() => Math.random() - 0.5);
 }
 
 function show() {
-  misses = 0;
-  let st = STEPS[idx];
+  misses = 0; S.flash = '';
+  let st = SC.steps[idx];
   while (st.t === 'fx' || st.t === 'stage') {
     if (st.t === 'fx') st.run(); else { $('stage').textContent = st.text; stageNo++; }
-    st = STEPS[++idx];
+    st = SC.steps[++idx];
   }
   if (st.t === 'cmd' && MODE === 'word' && st.auto) st.run();
   render();
-  if (st.t === 'say') { scene(st.who, st.text); setMode(idx === STEPS.length - 1 ? 'end' : 'next'); }
+  if (st.t === 'say') { scene(st.who, st.text); setMode(idx === SC.steps.length - 1 ? 'end' : 'next'); }
   else if (MODE === 'type') { scene('fairy', st.ask); setMode('cmd'); }
   else if (st.auto) { scene('sys', st.auto); setMode('next'); }
   else {
-    scene('fairy', st.q);
+    scene(st.who || 'fairy', st.q);
     $('choices').innerHTML = options(st).map(w => `<button class="btn" data-w="${w}">${w}</button>`).join('');
     setMode('pick');
   }
@@ -598,16 +806,17 @@ function advance() {
 }
 
 function pick(btn) {
-  const st = STEPS[idx], w = btn.dataset.w;
+  const st = SC.steps[idx], w = btn.dataset.w;
   if (w !== st.w) {
     btn.disabled = true;
-    return scene('fairy', st.q, `<div class="no">❌ <b>${w}</b> 는 ${DEF[w]}<br>지금 상황엔 맞지 않아요. 다시 골라 보세요.</div>`);
+    const why = st.wrong && st.wrong[w] ? rich(st.wrong[w]) : `<b>${w}</b> 는 ${SC.def[w]}<br>지금 상황엔 맞지 않아요.`;
+    return scene(st.who || 'fairy', st.q, `<div class="no">❌ ${why} 다시 골라 보세요.</div>`);
   }
   st.run(st.msg);
   render();
-  const out = w === 'status' ? statusText(true) : w === 'log' ? logText(true) : '';
-  scene('ok', DEF[w], (out ? `<div class="pre">${esc(out)}</div>` : '') +
-    `<div class="tell"><small>🗣️ AI에게는 이렇게 말하면 돼요</small>“${esc(st.tell || TELL[w])}”</div>`, `✅ ${w}`);
+  const out = st.show ? st.show() : w === 'status' ? statusText(true) : w === 'log' ? logText(true) : '';
+  scene('ok', SC.def[w], (out ? `<div class="pre">${esc(out)}</div>` : '') +
+    `<div class="tell"><small>🗣️ AI에게는 이렇게 말하면 돼요</small>“${esc(st.tell || SC.tell[w])}”</div>`, `✅ ${w}`);
   setMode('next');
 }
 
@@ -618,7 +827,7 @@ function submit(e) {
   if (!v) return;
   $('in').value = '';
   print(`$ ${raw.trim()}`, 'cmd');
-  const st = STEPS[idx], m = v.match(st.re);
+  const st = SC.steps[idx], m = v.match(st.re);
   if (m) {
     const o = st.run(m[1]);
     if (o) print(o);
@@ -633,23 +842,32 @@ function submit(e) {
   print(misses >= 2 ? `🧚 이렇게 입력해 보세요: ${st.hint}` : '🧚 지금은 그 주문이 아니에요. 막히면 힌트 버튼을 눌러 보세요.', 'fairy');
 }
 
-function start(m) {
-  MODE = m; S = fresh(); idx = 0; stageNo = 0; prevSt = {};
-  STEPS.forEach(s => delete s.opts);
+function start(scen, m) {
+  SC = SCEN[scen]; MODE = m; S = SC.fresh(); idx = 0; stageNo = 0; prevSt = {}; prevP = {};
+  SC.steps.forEach(s => delete s.opts);
+  const shop = scen === 'shop';
+  $('places').hidden = !shop;
+  $('hud').hidden = $('legend').hidden = $('detail').hidden = $('device').hidden = shop;
   $('out').textContent = '';
   $('start').hidden = true; $('game').hidden = false; $('restart').hidden = false;
   show();
 }
 function home() {
-  $('start').hidden = false; $('game').hidden = true; $('restart').hidden = true; $('stage').textContent = '';
+  $('start').hidden = false; $('sub').hidden = true; $('game').hidden = true; $('restart').hidden = true; $('stage').textContent = '';
   mode = null;
 }
 
+const SCEN = {
+  hero: { steps: STEPS, def: DEF, tell: TELL, confuse: CONFUSE, pool: POOL, fresh, render: renderHero, draw: drawHero },
+  shop: { steps: STEPS2, def: DEF2, tell: TELL2, confuse: CONFUSE2, pool: POOL2, fresh: freshShop, render: renderShop, draw: drawShop,
+    who: { fairy: '요정 장인' } },
+};
 ctx = $('cv').getContext('2d');
 setInterval(() => { frame ^= 1; if (!$('game').hidden) draw(); }, 450);
-document.querySelectorAll('#start .btn').forEach(b => b.addEventListener('click', () => start(b.dataset.mode)));
+document.querySelectorAll('#start .btn[data-scen]').forEach(b => b.addEventListener('click', () => start(b.dataset.scen, b.dataset.mode)));
+$('hasLocal').addEventListener('click', () => { $('sub').hidden = !$('sub').hidden; });
 $('form').addEventListener('submit', submit);
-$('hint').addEventListener('click', () => { $('in').value = STEPS[idx].hint; $('in').focus({ preventScroll: true }); });
+$('hint').addEventListener('click', () => { $('in').value = SC.steps[idx].hint; $('in').focus({ preventScroll: true }); });
 $('dialog').addEventListener('click', advance);
 $('choices').addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.disabled) pick(b); });
 $('restart').addEventListener('click', home);
