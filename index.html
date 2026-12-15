@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Git with RPG</title>
+<style>
+  :root {
+    --bg: #12141f; --panel: #1c2030; --line: #343a55; --text: #e6e8f2; --dim: #8d93ad;
+    --gold: #f2c14e; --green: #5fd38d; --orange: #f39c5a; --blue: #6aa9ff; --purple: #b48cf2;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; line-height: 1.6; }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 2px solid var(--line); }
+  header h1 { font-size: 18px; margin: 0; color: var(--gold); }
+  #stage { color: var(--dim); font-size: 14px; flex: 1; }
+  button { font: inherit; color: var(--text); background: var(--panel); border: 2px solid var(--line);
+    border-radius: 6px; padding: 6px 14px; cursor: pointer; }
+  button:hover { border-color: var(--gold); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; padding: 16px 20px;
+    max-width: 1100px; margin: 0 auto; }
+  #left { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  #scene { display: flex; gap: 14px; background: var(--panel); border: 2px solid var(--line);
+    border-radius: 10px; padding: 16px; min-height: 150px; cursor: pointer; }
+  #scene.card { border-color: var(--gold); }
+  #avatar { font-size: 44px; line-height: 1; }
+  #say { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  #who { color: var(--gold); font-weight: 700; font-size: 14px; }
+  #text { flex: 1; white-space: pre-line; }
+  #next { align-self: flex-end; margin-top: 8px; border-color: var(--gold); color: var(--gold); }
+  code { font-family: var(--mono); background: #0b0d15; color: var(--green); padding: 1px 6px; border-radius: 4px; }
+  #term { background: #0b0d15; border: 2px solid var(--line); border-radius: 10px; overflow: hidden; }
+  #out { height: 260px; overflow-y: auto; padding: 12px 14px; font-family: var(--mono); font-size: 13px;
+    white-space: pre-wrap; overflow-wrap: anywhere; }
+  #out .cmd { color: var(--gold); }
+  #out .fairy { color: var(--purple); }
+  #out div { margin-bottom: 6px; }
+  #form { display: flex; align-items: center; gap: 8px; border-top: 2px solid var(--line); padding: 8px 10px; }
+  #prompt { font-family: var(--mono); font-size: 13px; color: var(--dim); white-space: nowrap; }
+  #in { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: var(--text);
+    font-family: var(--mono); font-size: 16px; }
+  #in:disabled::placeholder { color: #4a5070; }
+  aside { display: flex; flex-direction: column; gap: 16px; }
+  .panel { background: var(--panel); border: 2px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .panel h2 { margin: 0 0 8px; font-size: 14px; display: flex; justify-content: space-between; }
+  .panel h2 small { color: var(--dim); font-weight: 400; }
+  .panel ul, .panel ol { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+  .panel li { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+  .panel li .nm { flex: 1; min-width: 0; }
+  .panel li .fn { font-family: var(--mono); color: var(--dim); font-size: 11px; }
+  .badge { font-size: 11px; padding: 0 7px; border-radius: 10px; border: 1px solid; white-space: nowrap; }
+  .untracked { color: var(--dim); } .modified { color: var(--orange); } .staged { color: var(--green); }
+  .clean { color: var(--blue); } .ignored { color: var(--purple); }
+  .empty { color: var(--dim); font-size: 13px; }
+  .hash { font-family: var(--mono); color: var(--gold); font-size: 12px; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; padding: 12px; } #out { height: 200px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>⚔️ Git with RPG</h1>
+  <div id="stage"></div>
+  <button id="restart">처음부터</button>
+</header>
+<main>
+  <section id="left">
+    <div id="scene">
+      <div id="avatar"></div>
+      <div id="say">
+        <div id="who"></div>
+        <div id="text"></div>
+        <button id="next">다음 ▶</button>
+      </div>
+    </div>
+    <div id="term">
+      <div id="out"></div>
+      <form id="form">
+        <span id="prompt"></span>
+        <input id="in" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <button type="button" id="hint">힌트</button>
+      </form>
+    </div>
+  </section>
+  <aside>
+    <div class="panel"><h2>🎒 가방 <small id="device"></small></h2><ul id="bag"></ul></div>
+    <div class="panel"><h2>💾 세이브 목록 <small id="branch"></small></h2><ol id="saves"></ol></div>
+    <div class="panel" id="remoteP" hidden><h2>☁️ 원격 창고 <small>GitHub</small></h2><div id="remote"></div></div>
+  </aside>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+
+const WHO = {
+  old: ['🧙', '노인'], fairy: ['🧚', '요정 커미'], me: ['🧑', '나'],
+  sys: ['📜', ''], boss: ['👹', '녹의 마왕'], card: ['🏁', '현실에서는'],
+};
+const META = {
+  sword: ['🗡️', '별빛 검'], stone: ['🪨', '돌멩이'], leaf: ['🍃', '풀잎'],
+  shield: ['🛡️', '강철 방패'], potion: ['🧪', '회복 물약'], fireball: ['☄️', '스킬: 화염구'],
+  map: ['🗺️', '던전 지도'], ring: ['💍', '마력 반지'], boots: ['🥾', '바람 장화'],
+  diary: ['📔', '비밀 일기장'], '.gitignore': ['🚫', '무시 목록'], crown: ['👑', '왕관'],
+  mongsil: ['🐾', '몽실이'],
+};
+const BADGE = { untracked: '안 담김', modified: '변경됨', staged: '담김', clean: '세이브됨', ignored: '무시' };
+
+let S, idx, misses, mode;
+
+function fresh() {
+  return { inited: false, items: {}, logs: { main: [] }, branch: 'main', form: { main: 'base' },
+    remote: null, device: 'A', blank: false, behind: false };
+}
+
+/* ---------- 가짜 git ---------- */
+const give = (name, st = 'untracked') => { S.items[name] = { st, saved: false }; };
+const hash = () => Math.random().toString(16).slice(2, 9).padEnd(7, '0');
+const commits = () => { const l = S.logs[S.branch]; return S.behind ? l.slice(0, -1) : l; };
+const visible = () => S.blank ? [] : Object.entries(S.items).filter(([n]) => !(S.behind && n === 'crown'));
+
+function display(name) {
+  const it = S.items[name];
+  if (name === 'sword' && it.rusty) return ['🥀', '녹슨 검'];
+  if (name === 'sword' && it.plus) return ['🗡️', '별빛 검 +1'];
+  if (name === 'mongsil') {
+    const f = S.form[S.branch];
+    if (f === 'water') return ['💧', '물결 몽실'];
+    if (f === 'fire') return ['🔥', '불꽃 몽실'];
+  }
+  return META[name];
+}
+
+function statusText() {
+  if (!S.inited || S.blank) return 'fatal: not a git repository\n(아직 버전관리 기계를 켜지 않았어요)';
+  const pick = st => visible().filter(([, it]) => it.st === st);
+  const out = [`On branch ${S.branch}`];
+  const staged = pick('staged'), modified = pick('modified'), untracked = pick('untracked');
+  if (staged.length) out.push('\n이번 세이브에 담긴 것 (Changes to be committed):',
+    ...staged.map(([n, it]) => `    ${it.saved ? 'modified' : 'new file'}:   ${n}`));
+  if (modified.length) out.push('\n바뀌었는데 안 담긴 것 (Changes not staged for commit):',
+    ...modified.map(([n]) => `    modified:   ${n}`));
+  if (untracked.length) out.push('\n가방엔 있지만 기록 대상이 아닌 것 (Untracked files):',
+    ...untracked.map(([n]) => `    ${n}`));
+  if (!staged.length && !modified.length && !untracked.length) out.push('nothing to commit, working tree clean');
+  return out.join('\n');
+}
+
+function logText() {
+  if (!S.inited || S.blank) return 'fatal: not a git repository';
+  const l = commits();
+  if (!l.length) return '아직 세이브가 하나도 없어요.';
+  return [...l].reverse().map(c => `${c.id} ${c.msg}`).join('\n');
+}
+
+function addAll() {
+  for (const it of Object.values(S.items)) if (it.st === 'untracked' || it.st === 'modified') it.st = 'staged';
+}
+function addOne(name) { S.items[name].st = 'staged'; }
+
+function commit(raw) {
+  const msg = raw.replace(/^["']|["']$/g, '');
+  const staged = Object.values(S.items).filter(it => it.st === 'staged');
+  staged.forEach(it => { it.st = 'clean'; it.saved = true; });
+  const id = hash();
+  S.logs[S.branch].push({ id, msg });
+  return `[${S.branch} ${id}] ${msg}\n ${staged.length}개 항목을 세이브했습니다`;
+}
+
+/* ---------- 시나리오 ---------- */
+const say = (who, text) => ({ t: 'say', who, text });
+const cmd = (re, hint, ask, run, near) => ({ t: 'cmd', re, hint, ask, run, near });
+const fx = run => ({ t: 'fx', run });
+const stage = text => ({ t: 'stage', text });
+
+const RE = {
+  status: /^git status$/, log: /^git log( --oneline)?$/, addAll: /^git add (\.|-A|--all)$/,
+  commit: /^git commit -m (.+)$/, push: /^git push( -u| --set-upstream)?( origin main)?$/,
+};
+const noMsg = [{ re: /^git commit$/, msg: '세이브에는 이름이 필요해요. 뒤에 -m "이름" 을 붙여주세요.' }];
+const cAddAll = ask => cmd(RE.addAll, 'git add .', ask, () => { addAll(); });
+const cCommit = (ask, hint) => cmd(RE.commit, `git commit -m "${hint}"`, ask, m => commit(m[1]), noMsg);
+
+const STEPS = [
+  /* ===== 1단계 ===== */
+  stage('1단계 · 세이브의 기술'),
+  say('sys', '모험을 막 시작한 당신. 길가에 쓰러진 노인을 도와주었다.'),
+  say('old', '고맙네, 젊은이. 답례로 이걸 받게. 세상에 하나뿐인 「별빛 검」일세.\n그리고… 이 낡은 기계도 가져가게. 언젠가 자네를 구해줄 걸세.'),
+  fx(() => { give('sword'); give('stone'); give('leaf'); }),
+  say('sys', '「별빛 검」과 「버전관리 기계」를 얻었다!\n가방에는 오다가 주운 돌멩이와 풀잎도 들어 있다.'),
+  say('me', '이 기계는 뭐지? 스위치가 있네.'),
+  cmd(/^git init$/, 'git init', '기계를 켜려면 아래 주문 칸에 `git init` 이라고 입력해 보세요.',
+    () => { S.inited = true; return 'Initialized empty Git repository in 가방/.git/'; }),
+  say('fairy', '뿅! 안녕하세요, 저는 이 기계에 사는 요정 커미예요.'),
+  say('me', '넌 뭐 하는 애야?'),
+  say('fairy', '일단은 "대충 저장해 주는 도우미"라고만 알고 계세요.\n혹시 소중한 게 있으신가요?'),
+  say('me', 'ㅇㅇ 방금 생겼는데.'),
+  cmd(RE.status, 'git status', '그럼 저장해야죠! 먼저 지금 상태부터 볼까요? `git status` 는 상태창을 여는 주문이에요.',
+    () => statusText()),
+  say('fairy', '가방에 든 것들이 "기록 대상이 아닌 것"으로 뜨죠?\n기계를 켰다고 알아서 저장되진 않아요. 무엇을 세이브할지는 직접 골라야 해요.'),
+  cmd(/^git add sword$/, 'git add sword', '소중한 건 별빛 검이죠? `git add sword` 로 이번 세이브에 담아 보세요.',
+    () => { addOne('sword'); }),
+  say('fairy', '오른쪽 가방을 보세요. 검이 "담김"으로 바뀌었죠?\n아직 저장된 건 아니에요. 세이브할 물건을 골라 담았을 뿐이에요.'),
+  cCommit('이제 진짜 세이브! `git commit -m "세이브 이름"` 이에요. 이름은 나중에 알아볼 수 있게 붙여주세요.', '별빛 검 획득'),
+  say('fairy', '첫 세이브 완성! 오른쪽 세이브 목록에 생겼어요.\n돌멩이랑 풀잎은 흔하니까 그냥 둬도 괜찮아요.'),
+  fx(() => { S.items.sword.plus = true; S.items.sword.st = 'modified'; }),
+  say('sys', '마을 대장장이가 검을 강화해 주었다. 「별빛 검 +1」이 되었다!'),
+  cmd(RE.status, 'git status', '검이 달라졌네요. 상태창을 다시 열어 보세요.', () => statusText()),
+  say('fairy', '"바뀌었는데 안 담긴 것"이라고 뜨죠? 여기가 중요해요.\n`add` 는 "앞으로 계속 지켜봐 줘"가 아니에요. "지금 이 모습을 이번 세이브에 담아 줘"예요.\n그래서 물건이 바뀌면 다시 담아야 해요.'),
+  cmd(/^git add sword$/, 'git add sword', '강화된 검을 다시 담아 보세요.', () => { addOne('sword'); }),
+  cCommit('그리고 세이브! 주문 기억나세요?', '검 +1 강화'),
+  fx(() => ['shield', 'potion', 'fireball', 'map', 'ring', 'boots', 'diary'].forEach(n => give(n))),
+  say('sys', '모험은 계속되었다. 방패, 물약, 스킬, 지도, 반지, 장화…\n그리고 어느새 보스의 성문 앞.'),
+  say('me', '들어가기 전에 싹 다 저장해 두고 싶은데. 이걸 하나씩 add 하라고…?'),
+  say('fairy', '`git add .` 이라는 주문이 있어요. 점 하나가 "가방 전부"라는 뜻이에요.'),
+  say('me', '잠깐. 가방에 내 일기장이 있는데… 이것까지 세이브에 들어가는 건 좀.'),
+  cmd(/^echo ["']?diary["']? ?>>? ?\.gitignore$/, 'echo diary > .gitignore',
+    '그럴 땐 "무시 목록"을 만들면 돼요. `.gitignore` 라는 쪽지에 이름을 적어두면 기계가 그 물건은 못 본 척해요.\n`echo diary > .gitignore` 라고 입력해 보세요.',
+    () => { S.items.diary.st = 'ignored'; give('.gitignore'); }),
+  cAddAll('일기장이 "무시"로 바뀌었어요. 이제 안심하고 전부 담으세요.'),
+  cCommit('세이브!', '보스전 직전'),
+  say('sys', '성문이 열린다. 녹의 마왕이 모습을 드러냈다!'),
+  say('boss', '크하하! 네 자랑스러운 검, 녹슬어 버려라!'),
+  fx(() => { S.items.sword.rusty = true; S.items.sword.st = 'modified'; }),
+  say('sys', '별빛 검이 붉게 부식되어 「녹슨 검」이 되어 버렸다…'),
+  say('me', '안 돼! 세상에 하나뿐인 검인데!'),
+  cmd(RE.status, 'git status', '침착하세요. 우린 세이브를 해뒀잖아요. 일단 상태창부터요.', () => statusText()),
+  cmd(RE.log, 'git log', '검이 "변경됨"이죠. 기계는 원래 모습을 기억하고 있어요.\n`git log` 로 세이브 기록을 확인해 보세요.', () => logText()),
+  cmd(/^git (restore|checkout( --)?) sword$/, 'git restore sword',
+    '"보스전 직전" 세이브가 남아 있네요. `git restore sword` 로 검을 세이브된 모습으로 되돌리세요!',
+    () => { S.items.sword.rusty = false; S.items.sword.st = 'clean'; }),
+  say('sys', '녹이 사라지고 「별빛 검 +1」이 돌아왔다! 일격에 마왕을 쓰러뜨렸다.'),
+  say('fairy', '이게 제가 하는 일이에요. 세이브해 둔 순간으로 언제든 되돌려 드려요.\n더 옛날 세이브로 돌아가는 방법도 있는데, 그건 다음에 알려드릴게요.'),
+  say('card', '1단계 끝!\n\n· 코드를 고치다 망가졌을 때, 잘 되던 시점으로 되돌리는 게 Git의 첫 번째 쓸모예요.\n· AI가 파일을 엉망으로 바꿔놨을 때도 마찬가지예요.\n· 비밀 일기장은 현실의 `.env` 파일, API 키 같은 거예요. 꼭 `.gitignore` 에 적어두세요.'),
+
+  /* ===== 2단계 ===== */
+  stage('2단계 · 원격 창고'),
+  say('sys', '어느 날, 불길한 소문이 들려왔다. 플레이어가 새 게임기를 샀다고 한다.'),
+  say('me', '게임기를 바꾼다고? 그럼 나는… 여기 버려지는 거야?'),
+  say('fairy', '걱정 마세요. 그 전에 하나만 짚고 갈게요.\n지금까지 쓴 주문은 전부 이 게임기 안에서만 일어난 일이에요. 인터넷은 한 번도 안 썼어요.\n이 기계의 이름이 Git이에요.'),
+  say('fairy', '그리고 세이브 기록을 인터넷에 보관해 주는 창고가 따로 있어요. 제일 유명한 곳이 GitHub고요.\nGit은 기계, GitHub는 창고. 둘은 다른 거예요.'),
+  cmd(/^git remote add origin \S+$/, 'git remote add origin https://github.com/me/my-rpg.git',
+    '먼저 기계에 창고 주소를 알려줘야 해요.\n`git remote add origin 주소` 예요. 힌트 버튼을 누르면 주소까지 채워 드려요.',
+    m => { S.remote = { n: 0 }; }),
+  say('fairy', '오른쪽에 창고가 생겼어요. 아직 비어 있죠?\n`commit` 은 게임기 안에 저장하는 것, `push` 는 그걸 창고로 올리는 것. 따로따로예요.'),
+  cmd(RE.push, 'git push -u origin main', '`git push -u origin main` 으로 세이브 기록을 창고에 올려 보세요.',
+    () => { S.remote.n = S.logs.main.length; return `To github.com/me/my-rpg.git\n * [new branch]  main -> main\n(세이브 ${S.remote.n}개를 창고에 올렸습니다)`; }),
+  say('fairy', '창고를 보세요. 일기장은 없죠?\n`.gitignore` 에 적은 건 세이브에 안 들어갔으니 창고에도 안 올라가요.'),
+  fx(() => { S.device = 'B'; S.blank = true; }),
+  say('sys', '새 게임기의 전원이 켜졌다. 가방은 텅 비어 있다.'),
+  cmd(/^git clone \S+$/, 'git clone https://github.com/me/my-rpg.git',
+    '창고에서 통째로 받아오면 돼요. `git clone 주소` 예요.',
+    () => { S.blank = false; delete S.items.diary; return `Cloning into 'my-rpg'...\n(세이브 ${S.remote.n}개와 모든 물건을 받아왔습니다)`; }),
+  say('fairy', '이사 완료! 세이브 기록까지 전부 따라왔어요.\n단, 일기장은 없죠? 무시한 물건은 직접 옮겨야 해요.'),
+  fx(() => give('diary', 'ignored')),
+  say('sys', '일기장은 USB에 담아 따로 옮겼다.'),
+  fx(() => { S.device = 'A'; give('crown'); }),
+  say('sys', '그런데 며칠 뒤, 플레이어가 실수로 옛날 게임기를 켜고 플레이해 버렸다.\n옛 게임기에서 「왕관」을 얻었다!'),
+  cAddAll('괜찮아요. 옛 게임기에서 세이브해서 창고에 올리면 돼요. 먼저 전부 담고…'),
+  cCommit('세이브하고…', '왕관 획득'),
+  cmd(RE.push, 'git push', '창고로 올리기! 이번엔 `git push` 만 해도 돼요.',
+    () => { S.remote.n = S.logs.main.length; return 'To github.com/me/my-rpg.git\n   main -> main'; }),
+  fx(() => { S.device = 'B'; S.behind = true; }),
+  say('sys', '다시 새 게임기. 여기 가방에는 왕관이 없다.'),
+  cmd(/^git pull( origin main)?$/, 'git pull', '창고에 올라온 새 세이브를 당겨오면 돼요. `git pull` 이에요.',
+    () => { S.behind = false; return 'Updating...\nFast-forward\n(새 세이브 1개를 받아왔습니다)'; }),
+  say('fairy', '왕관이 넘어왔죠? 어느 게임기에서 하든 push하고 pull하면 이어져요.\n그래서 "진짜 최신"의 기준은 창고로 잡는 게 좋아요.'),
+  say('card', '2단계 끝!\n\n· 노트북을 바꾸거나 고장 나도, 창고에 올려뒀다면 `clone` 한 번으로 복구돼요.\n· Vercel 같은 걸로 배포하고 있었다면, 이미 GitHub 창고를 쓰고 있던 거예요.\n· 동생이 같은 창고를 같이 쓰면 서로의 세이브가 섞이기도 해요. 지금은 혼자 플레이한다고 가정할게요.'),
+
+  /* ===== 3단계 ===== */
+  stage('3단계 · 평행세계'),
+  fx(() => give('mongsil')),
+  say('sys', '숲에서 작은 솜뭉치 생물 「몽실이」를 만나 동료가 되었다!'),
+  cAddAll('새 동료가 생겼으니 세이브부터 해둘까요? 전부 담고…'),
+  cCommit('세이브!', '몽실이 합류'),
+  say('sys', '몽실이는 「물의 돌」을 쓰면 물 타입으로, 「불의 돌」을 쓰면 불 타입으로 진화한다고 한다.'),
+  say('me', '뭐가 더 나을까… 한번 진화하면 끝인데.'),
+  say('fairy', '둘 다 해보면 되죠! `branch` 는 지금 세계를 복사해서 평행세계를 만드는 주문이에요.\n원래 세계는 `main` 이라고 불러요.'),
+  cmd(/^git branch water$/, 'git branch water', '`git branch water` 로 물 타입용 평행세계를 만들어 보세요.',
+    () => { S.logs.water = [...S.logs.main]; S.form.water = S.form.main; }),
+  cmd(/^git branch fire$/, 'git branch fire', '불 타입용도 하나 만들어 주세요.',
+    () => { S.logs.fire = [...S.logs.main]; S.form.fire = S.form.main; }),
+  cmd(/^git (switch|checkout) water$/, 'git switch water', '세계는 만들었지만 아직 `main` 에 있어요. `git switch water` 로 넘어가세요.',
+    () => { S.branch = 'water'; return "Switched to branch 'water'"; }),
+  fx(() => { S.form.water = 'water'; S.items.mongsil.st = 'modified'; }),
+  say('sys', '물의 돌을 사용했다. 몽실이가 「물결 몽실」로 진화했다!'),
+  cAddAll('이 세계의 진화 결과를 세이브해 둬요. 전부 담고…'),
+  cCommit('세이브!', '물 타입으로 진화'),
+  cmd(/^git (switch|checkout) fire$/, 'git switch fire', '이제 불의 세계로 넘어가 볼까요?',
+    () => { S.branch = 'fire'; return "Switched to branch 'fire'"; }),
+  say('fairy', '가방을 보세요! 몽실이가 진화 전 모습이죠?\n이 세계에서는 물의 돌을 쓴 적이 없으니까요.'),
+  fx(() => { S.form.fire = 'fire'; S.items.mongsil.st = 'modified'; }),
+  say('sys', '불의 돌을 사용했다. 몽실이가 「불꽃 몽실」로 진화했다!'),
+  cAddAll('여기도 세이브해 둬요. 전부 담고…'),
+  cCommit('세이브!', '불 타입으로 진화'),
+  say('me', '둘 다 써보니까 알겠다. 물결 몽실이 훨씬 내 스타일이야.'),
+  cmd(/^git (switch|checkout) main$/, 'git switch main', '결정했으면 원래 세계로 돌아가요. `git switch main` 이에요.',
+    () => { S.branch = 'main'; return "Switched to branch 'main'"; }),
+  say('fairy', '`main` 의 몽실이는 여전히 진화 전이에요. 실험하는 동안 원래 세계는 그대로였어요.'),
+  cmd(/^git merge water$/, 'git merge water', '이제 물의 세계를 원래 세계에 합쳐요. `git merge water` 예요.',
+    () => { S.logs.main = [...S.logs.water]; S.form.main = 'water'; return 'Updating...\nFast-forward\n(water 세계의 세이브를 main에 합쳤습니다)'; }),
+  cmd(/^git branch -D fire$/, 'git branch -D fire', '불의 세계는 이제 필요 없죠. `git branch -D fire` 로 지워요.',
+    () => { delete S.logs.fire; delete S.form.fire; return 'Deleted branch fire'; },
+    [{ re: /^git branch -d fire$/, msg: "error: The branch 'fire' is not fully merged.\n🧚 소문자 -d 는 안 합친 세계를 못 지우게 막아줘요. 진짜 버릴 거면 대문자 -D 예요." }]),
+  cmd(RE.push, 'git push', '마지막으로, 지금까지의 세이브를 창고에도 올려둘까요?',
+    () => { S.remote.n = S.logs.main.length; return 'To github.com/me/my-rpg.git\n   main -> main'; }),
+  say('card', '3단계 끝!\n\n· 큰 수정을 하기 전에 브랜치를 따두면, 망해도 `main` 은 멀쩡해요.\n· AI한테 "이거 통째로 갈아엎어 줘"라고 시키기 전이 브랜치를 딸 타이밍이에요.\n· 마음에 들면 `merge`, 아니면 브랜치를 지우면 끝이에요.'),
+  say('fairy', '이제 세이브하고, 올리고, 갈라졌다 합치는 것까지 다 할 줄 아시네요.\n튜토리얼은 여기까지예요. 좋은 모험 되세요!'),
+];
+
+/* ---------- 엔진 ---------- */
+const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const rich = s => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
+const norm = s => s.replace(/[“”]/g, '"').replace(/[‘’]/g, "'").trim().replace(/\s+/g, ' ');
+
+function print(text, cls) {
+  const d = document.createElement('div');
+  if (cls) d.className = cls;
+  d.textContent = text;
+  $('out').append(d);
+  $('out').scrollTop = $('out').scrollHeight;
+}
+
+function scene(who, text) {
+  const [icon, name] = WHO[who];
+  $('scene').className = who === 'card' ? 'card' : '';
+  $('avatar').textContent = icon;
+  $('who').textContent = name;
+  $('text').innerHTML = rich(text);
+}
+
+function setMode(m) {
+  mode = m;
+  $('next').hidden = m !== 'next';
+  $('in').disabled = m !== 'cmd';
+  $('hint').hidden = m !== 'cmd';
+  $('in').placeholder = m === 'cmd' ? '주문을 입력하고 Enter' : '';
+  if (m === 'cmd') $('in').focus();
+}
+
+function render() {
+  $('device').textContent = `게임기 ${S.device}`;
+  $('prompt').textContent = `${S.device}:${S.inited && !S.blank ? S.branch : '~'} $`;
+  const items = visible();
+  $('bag').innerHTML = items.length ? items.map(([n, it]) => {
+    const [icon, label] = display(n);
+    return `<li><span>${icon}</span><span class="nm">${label} <span class="fn">${n}</span></span>` +
+      `<span class="badge ${it.st}">${BADGE[it.st]}</span></li>`;
+  }).join('') : '<li class="empty">비어 있음</li>';
+  const names = Object.keys(S.logs);
+  $('branch').textContent = S.inited && !S.blank
+    ? names.map(b => (b === S.branch ? `[${b}]` : b)).join(' ') : '';
+  const l = S.blank ? [] : commits();
+  $('saves').innerHTML = l.length
+    ? [...l].reverse().map(c => `<li><span class="hash">${c.id}</span><span class="nm">${esc(c.msg)}</span></li>`).join('')
+    : '<li class="empty">세이브 없음</li>';
+  $('remoteP').hidden = !S.remote;
+  if (S.remote) $('remote').innerHTML = S.remote.n
+    ? `<div class="empty">세이브 ${S.remote.n}개 보관 중<br>📔 일기장은 없음</div>`
+    : '<div class="empty">비어 있음</div>';
+}
+
+function show() {
+  misses = 0;
+  let st = STEPS[idx];
+  while (st && (st.t === 'fx' || st.t === 'stage')) {
+    if (st.t === 'fx') st.run(); else $('stage').textContent = st.text;
+    st = STEPS[++idx];
+  }
+  render();
+  if (st.t === 'say') { scene(st.who, st.text); setMode(idx === STEPS.length - 1 ? 'end' : 'next'); }
+  else { scene('fairy', st.ask); setMode('cmd'); }
+}
+
+function advance() { if (mode === 'next') { idx++; show(); } }
+
+function submit(e) {
+  e.preventDefault();
+  if (mode !== 'cmd') return;
+  const raw = $('in').value, v = norm(raw);
+  if (!v) return;
+  $('in').value = '';
+  print(`$ ${raw.trim()}`, 'cmd');
+  const st = STEPS[idx], m = v.match(st.re);
+  if (m) {
+    const o = st.run(m);
+    if (o) print(o);
+    idx++; show();
+    return;
+  }
+  const near = (st.near || []).find(n => n.re.test(v));
+  if (near) return print(near.msg, 'fairy');
+  if (RE.status.test(v)) return print(statusText());
+  if (RE.log.test(v)) return print(logText());
+  misses++;
+  print(misses >= 2 ? `🧚 이렇게 입력해 보세요: ${st.hint}` : '🧚 지금은 그 주문이 아니에요. 막히면 힌트 버튼을 눌러 보세요.', 'fairy');
+}
+
+function start() { S = fresh(); idx = 0; $('out').textContent = ''; show(); }
+
+$('form').addEventListener('submit', submit);
+$('hint').addEventListener('click', () => { $('in').value = STEPS[idx].hint; $('in').focus(); });
+$('scene').addEventListener('click', advance);
+$('restart').addEventListener('click', start);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && mode === 'next' && e.target.tagName !== 'BUTTON') advance();
+});
+start();
+</script>
+</body>
+</html>
