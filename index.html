@@ -53,6 +53,7 @@
   #places div { background: #3a3156; border-radius: 6px; padding: 5px 7px; font-size: 12px; min-width: 0; }
   #places b { display: block; color: var(--gold); font-size: 12px; }
   #places div.pop { animation: pop .35s; outline: 2px solid var(--gold); }
+  #unsure { align-self: center; border: 0; text-decoration: underline; }
   #sub { display: flex; flex-direction: column; gap: 14px; padding-left: 16px; border-left: 3px solid #4b4270; }
   #dialog { background: var(--window); border: 3px solid #fff; border-radius: 8px; box-shadow: 0 0 0 3px var(--ink);
     margin: 3px; padding: 12px 14px; min-height: 128px; display: flex; flex-direction: column; cursor: pointer; }
@@ -102,13 +103,14 @@
 
   <section id="start">
     <div id="screen0"></div>
-    <p>RPG 한 판 하면서 깃이 뭔지 감 잡기.<br>어느 쪽에 가까워요?</p>
-    <button class="btn" data-scen="shop" data-mode="word"><b>🤖 AI가 다 해줘요</b><span>코드는 열어본 적 없어요. 만들고 배포하는 건 전부 AI한테 말로 시켜요.</span></button>
-    <button class="btn" id="hasLocal"><b>💻 내 컴퓨터에 코드 폴더가 있어요</b><span>에디터나 터미널을 열어본 적 있어요.</span></button>
+    <p>RPG 한 판 하면서 깃이 뭔지 감 잡기.<br>만들고 있는 프로젝트가 어디에 있어요?</p>
+    <button class="btn" data-scen="shop" data-mode="word"><b>☁️ 인터넷에만 있어요</b><span>웹이나 앱에서 AI한테 시켜요. 내 컴퓨터에는 코드 폴더가 없어요.</span></button>
+    <button class="btn" id="hasLocal"><b>💻 내 컴퓨터에 폴더가 있어요</b><span>내 컴퓨터에서 AI를 돌리거나, 에디터로 열어본 적 있어요.</span></button>
     <div id="sub" hidden>
       <button class="btn" data-scen="hero" data-mode="word"><b>📖 단어가 알고 싶어요</b><span>상황에 맞는 깃 단어를 고르기만 하면 돼요.</span></button>
       <button class="btn" data-scen="hero" data-mode="type"><b>⌨️ 따라 치며 배울래요</b><span>명령어를 직접 입력해요.</span></button>
     </div>
+    <button class="mini" id="unsure" data-scen="shop" data-mode="word">잘 모르겠어요</button>
   </section>
 
   <section id="game" hidden>
@@ -864,7 +866,7 @@ const SCEN = {
 };
 ctx = $('cv').getContext('2d');
 setInterval(() => { frame ^= 1; if (!$('game').hidden) draw(); }, 450);
-document.querySelectorAll('#start .btn[data-scen]').forEach(b => b.addEventListener('click', () => start(b.dataset.scen, b.dataset.mode)));
+document.querySelectorAll('#start [data-scen]').forEach(b => b.addEventListener('click', () => start(b.dataset.scen, b.dataset.mode)));
 $('hasLocal').addEventListener('click', () => { $('sub').hidden = !$('sub').hidden; });
 $('form').addEventListener('submit', submit);
 $('hint').addEventListener('click', () => { $('in').value = SC.steps[idx].hint; $('in').focus({ preventScroll: true }); });
